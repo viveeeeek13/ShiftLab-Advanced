@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ShiftLab / Group robustness</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f5ef;color:#153638;font:16px/1.55 system-ui;margin:0}main{width:min(1100px,92%);margin:auto;padding:20px 0 60px}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #c3d0c8;padding-bottom:18px}header b{font-size:23px;letter-spacing:-1px}
+small,th,label{font:600 12px/1.5 monospace;text-transform:uppercase;letter-spacing:1px}
+h1,h2{font:normal clamp(37px,5vw,64px)/1.1 Georgia;letter-spacing:-.04em;margin:32px 0 12px}h2{font-size:29px;letter-spacing:-.02em;margin:0 0 14px}p{max-width:780px;color:#486160;margin:10px 0 22px}button,select{border:1px solid #b8c8be;border-radius:32px;background:white;color:inherit;font:inherit;padding:8px 17px;cursor:pointer}button[aria-pressed=true]{background:#143f40;color:white}
+section{display:grid;grid-template-columns:2.2fr 1fr;border-radius:20px;overflow:hidden;background:white;margin:22px 0 32px;border:1px solid #cdd8d0}article,aside{padding:26px;min-width:0}aside{background:#103638;color:white}aside p{color:#cee4da;font-size:14px}aside b{font:42px Georgia;color:#bbf59d}input{width:100%;accent-color:#bbf59d}svg{width:100%;display:block}#legend{font-size:14px;display:flex;gap:18px;flex-wrap:wrap}i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:12px 9px;text-align:right;border-bottom:1px solid #cad7ce}td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}#note{padding:20px;border-left:4px solid #148072;background:#e3ede5}summary{cursor:pointer;font-weight:600}a{color:#176f64}
+@media(max-width:780px){section{grid-template-columns:1fr}article,aside{padding:15px}header small{font-size:10px}#legend{gap:9px}select,button{font-size:14px}table{font-size:14px}svg{margin:12px 0}}
+</style>
+<main><header><b>◩ ShiftLab Advanced</b><small>PyTorch &nbsp; · &nbsp; 80 fits &nbsp; · &nbsp; 10 seeds</small><nav><a href="ShiftLab.pdf">Research paper (PDF)</a><a href="https://github.com/viveeeeek13/ShiftLab-Advanced">GitHub</a></nav></header>
+<h1>Who does the model miss?</h1><p>Compare four training objectives on two real datasets. Move the slider to change the mix of test groups while holding each group’s measured performance fixed.</p>
+<nav><div><button id="Adult">Adult</button> <button id="Wine">Wine Quality</button></div><select id="metric" aria-label="Diagnostic metric"><option value="worst">Worst group</option><option value="overall">Overall accuracy</option><option value="cell">Worst group × label</option><option value="tpr0">Group A recall</option><option value="tpr1">Group B recall</option></select></nav>
+<section><article><h2 id="charttitle"></h2><small>Accuracy (%) · Mean and 95% seed interval</small><svg viewBox="0 0 620 288" role="img" id="plot" aria-label="Mean accuracy with intervals for four methods"></svg><div id="legend"></div></article>
+<aside><small>Mixture experiment</small><p id="groups"></p><div class="row"><label id="group" for="mix"></label><output id="share"></output></div><input type="range" min="0" max="100" value="50" id="mix"><p>Expected accuracy at this mix</p><div id="scores"></div><p>Calculated from held-out predictions. No retraining or new observations.</p></aside></section>
+<h2>Held-out performance</h2><div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+<p id="note"></p><details open><summary>How to read these results</summary><p>The weakest group is the one with lower accuracy in each run. The weakest cell is the minimum accuracy across the four combinations of group and true label. Recall measures the share of actual positives detected.</p><p>Dots average ten paired seeds. Bars show pointwise t intervals for the seed mean on a fixed split. The horizontal axis changes with the selected metric. The accompanying report also resamples test records. These historical benchmarks do not establish fairness or causal invariance.</p></details>
+<a href="https://doi.org/10.24432/C5XW20">UCI Adult</a> &nbsp; / &nbsp; <a href="https://doi.org/10.24432/C56S3T">UCI Wine Quality</a></main>
+<script>
+const data=__DATA__, $=id=>document.getElementById(id), methods=[...new Set(data.map(r=>r.method))],colors=['#254c76','#8b619d','#ce5425','#007969']
+let name='Adult'
+function render(){
+ const adult=name==='Adult',a=adult?'Female':'Red',b=adult?'Male':'White',p=+$('mix').value/100
+ for(const id of ['Adult','Wine'])$(id).setAttribute('aria-pressed',id===name)
+ const rows=methods.map(m=>data.filter(r=>r.dataset===name&&r.method===m))
+ const means=(rs,key)=>rs.reduce((n,r)=>n+Number(r[key]),0)/rs.length
+ const key=$('metric').value
+ const points=rows.map(rs=>{const v=means(rs,key);return [v,2.262*Math.sqrt(rs.reduce((s,r)=>s+(+r[key]-v)**2,0)/90)]})
+ const lo=Math.floor(Math.min(...points.map(([v,c])=>v-c)))-1,hi=Math.ceil(Math.max(...points.map(([v,c])=>v+c)))+1
+ const X=v=>148+(v-lo)*384/(hi-lo)
+ let svg=''
+ for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;svg+='<path stroke="#dbe3dc" d="M'+X(v)+' 16v222"/><text text-anchor="middle" x="'+X(v)+'" y="265">'+v.toFixed(1)+'</text>'}
+ points.forEach(([v,c],i)=>{const y=43+i*56;svg+='<text x="0" y="'+(y+6)+'">'+methods[i]+'</text><path stroke="'+colors[i]+'" stroke-width="4" d="M'+X(v-c)+' '+y+'H'+X(v+c)+'"/><circle cx="'+X(v)+'" cy="'+y+'" fill="'+colors[i]+'" r="8"/><text x="615" y="'+(y+6)+'" text-anchor="end">'+v.toFixed(2)+'</text>'})
+ $('plot').innerHTML='<g font-size="19" fill="#193b3c">'+svg+'</g>'
+ $('legend').textContent='A = '+a+'   /   B = '+b+'   ·   '+(adult?'16,281':'1,064')+' test records'
+ $('charttitle').textContent=$('metric').selectedOptions[0].text
+ $('share').textContent=Math.round(100*p)+'%';$('group').textContent=a+' share'
+ $('groups').textContent=adult?'Predict income above $50K using historical census records. Groups use the recorded sex field.':'Predict a quality score of at least 6 from chemical measurements. Groups are red and white wines.'
+ $('scores').innerHTML=rows.map((rs,i)=>'<div class="row"><span>'+methods[i]+'</span><strong>'+(p*means(rs,'g0')+(1-p)*means(rs,'g1')).toFixed(2)+'%</strong></div>').join('')
+ $('head').innerHTML='<tr>'+['Method','Overall',a,b,'Worst group','Worst cell'].map(t=>'<th>'+t+'</th>').join('')+'</tr>'
+ $('rows').innerHTML=rows.map((rs,i)=>'<tr><td><i style="background:'+colors[i]+'"></i>'+methods[i]+'</td>'+['overall','g0','g1','worst','cell'].map(f=>'<td>'+means(rs,f).toFixed(2)+'%</td>').join('')+'</tr>').join('')
+ $('note').textContent=adult?'Pooled ERM correctly classified 92.14% of records in the female group, yet detected only 48.05% of positives in that group. Class imbalance hides the gap.':'IRMv1 gained 0.36 percentage points in worst-group accuracy over pooled ERM. Its paired bootstrap interval includes zero.'
+}
+for(const id of ['Adult','Wine'])$(id).onclick=()=>{name=id;render()}
+$('metric').oninput=$('mix').oninput=render;render()
+</script></html>
